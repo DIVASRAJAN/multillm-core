@@ -4,6 +4,7 @@ from .exceptions import ProviderNotFoundError
 from .providers.anthropic import AnthropicClient
 from .providers.base import BaseLLMClient
 from .providers.gemini import GeminiClient
+from .providers.mistral import MistralClient
 from .providers.openai import OpenAIClient
 
 PROVIDER_MAP: dict[str, type[BaseLLMClient]] = {
@@ -11,6 +12,7 @@ PROVIDER_MAP: dict[str, type[BaseLLMClient]] = {
     "anthropic": AnthropicClient,
     "gemini": GeminiClient,
     "google": GeminiClient,
+    "mistral": MistralClient,
 }
 
 

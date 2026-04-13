@@ -1,6 +1,6 @@
 # multillm-core
 
-A unified interface for multiple LLM providers (OpenAI, Anthropic, Gemini).
+A unified interface for multiple LLM providers (OpenAI, Anthropic, Gemini, Mistral).
 
 ## Installation
 
@@ -14,6 +14,7 @@ pip install multillm-core
 pip install "multillm-core[openai]"
 pip install "multillm-core[anthropic]"
 pip install "multillm-core[gemini]"
+pip install "multillm-core[mistral]"
 pip install "multillm-core[all]"
 ```
 
@@ -53,6 +54,7 @@ if __name__ == "__main__":
 - OpenAI
 - Anthropic
 - Google Gemini
+- Mistral (Pixtral for images)
 
 ## License
 MIT

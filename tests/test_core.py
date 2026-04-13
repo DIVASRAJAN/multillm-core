@@ -66,6 +66,35 @@ async def test_anthropic_generate_mock():
         assert response.provider == "anthropic"
 
 
+@pytest.mark.asyncio
+async def test_anthropic_generate_with_image_mock():
+    with patch("anthropic.AsyncAnthropic") as mock_anthropic:
+        from multillm.providers.anthropic import AnthropicClient
+
+        mock_response = MagicMock()
+        mock_content = MagicMock()
+        mock_content.text = "I see an image in Claude"
+        mock_response.content = [mock_content]
+        mock_response.usage.input_tokens = 60
+        mock_response.usage.output_tokens = 30
+
+        mock_instance = mock_anthropic.return_value
+        mock_instance.messages.create = AsyncMock(return_value=mock_response)
+
+        client = AnthropicClient(api_key="test")
+        # Mock internal helper
+        with patch.object(client, "_prepare_image_content", return_value=[]):
+            response = await client.async_generate_with_image(
+                model="claude-3-opus",
+                prompt="describe this image",
+                image_input="https://example.com/image.jpg"
+            )
+
+        assert response.text == "I see an image in Claude"
+        assert response.provider == "anthropic"
+        assert response.usage.input_tokens == 60
+
+
 
 def test_sdk_not_installed():
     from multillm.providers.openai import OpenAIClient
@@ -149,3 +178,66 @@ async def test_gemini_generate_with_image_mock():
         assert response.text == "I see an image"
         assert response.provider == "gemini"
         assert response.usage.input_tokens == 50
+
+
+@pytest.mark.asyncio
+async def test_mistral_generate_mock():
+    # Mock the missing mistralai module and its submodules
+    mock_mistral_mod = MagicMock()
+    mock_models_mod = MagicMock()
+    with patch.dict("sys.modules", {"mistralai": mock_mistral_mod, "mistralai.client": mock_mistral_mod, "mistralai.models": mock_models_mod}):
+        from multillm.providers.mistral import MistralClient
+
+        mock_response = MagicMock()
+        mock_choice = MagicMock()
+        mock_choice.message.content = "Hello from Mistral"
+        mock_response.choices = [mock_choice]
+        mock_response.usage.prompt_tokens = 12
+        mock_response.usage.completion_tokens = 8
+        mock_response.usage.total_tokens = 20
+
+        # The Mistral class is imported from mistralai.client
+        mock_mistral_cls = mock_mistral_mod.Mistral
+        mock_instance = mock_mistral_cls.return_value
+        mock_instance.chat.complete_async = AsyncMock(return_value=mock_response)
+
+        client = MistralClient(api_key="test")
+        response = await client.async_generate(model="mistral-large", prompt="test")
+
+        assert response.text == "Hello from Mistral"
+        assert response.provider == "mistral"
+        assert response.usage.input_tokens == 12
+
+
+@pytest.mark.asyncio
+async def test_mistral_generate_with_image_mock():
+    # Mock the missing mistralai module and its submodules
+    mock_mistral_mod = MagicMock()
+    mock_models_mod = MagicMock()
+    with patch.dict("sys.modules", {"mistralai": mock_mistral_mod, "mistralai.client": mock_mistral_mod, "mistralai.models": mock_models_mod}):
+        from multillm.providers.mistral import MistralClient
+
+        mock_response = MagicMock()
+        mock_choice = MagicMock()
+        mock_choice.message.content = "I see a Pixtral image"
+        mock_response.choices = [mock_choice]
+        mock_response.usage.prompt_tokens = 100
+        mock_response.usage.completion_tokens = 50
+        mock_response.usage.total_tokens = 150
+
+        # The Mistral class is imported from mistralai.client
+        mock_mistral_cls = mock_mistral_mod.Mistral
+        mock_instance = mock_mistral_cls.return_value
+        mock_instance.chat.complete_async = AsyncMock(return_value=mock_response)
+
+        client = MistralClient(api_key="test")
+        with patch.object(client, "_prepare_image_content", return_value=[]):
+            response = await client.async_generate_with_image(
+                model="pixtral-12b",
+                prompt="what is this?",
+                image_input="https://example.com/image.jpg"
+            )
+
+        assert response.text == "I see a Pixtral image"
+        assert response.provider == "mistral"
+        assert response.usage.input_tokens == 100

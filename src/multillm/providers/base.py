@@ -38,6 +38,54 @@ class BaseLLMClient(ABC):
         """
         pass
 
+    @abstractmethod
+    def generate_with_image(
+        self,
+        model: str,
+        prompt: str,
+        image_input: str,
+        image_type: str = "url",
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """
+        Generate a response from the LLM with image input support synchronously.
+
+        Args:
+            model: The model name to use.
+            prompt: The input text prompt.
+            image_input: URL or local path to the image.
+            image_type: Type of image input ("url" or "path").
+            **kwargs: Provider-specific arguments.
+
+        Returns:
+            LLMResponse object.
+        """
+        pass
+
+    @abstractmethod
+    async def async_generate_with_image(
+        self,
+        model: str,
+        prompt: str,
+        image_input: str,
+        image_type: str = "url",
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """
+        Generate a response from the LLM with image input support asynchronously.
+
+        Args:
+            model: The model name to use.
+            prompt: The input text prompt.
+            image_input: URL or local path to the image.
+            image_type: Type of image input ("url" or "path").
+            **kwargs: Provider-specific arguments.
+
+        Returns:
+            LLMResponse object.
+        """
+        pass
+
     async def async_stream(
         self, model: str, prompt: str, **kwargs: Any
     ) -> AsyncGenerator[str, None]:
