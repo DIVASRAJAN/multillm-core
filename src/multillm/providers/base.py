@@ -9,9 +9,9 @@ class BaseLLMClient(ABC):
     """Base class for all LLM provider clients."""
 
     @abstractmethod
-    async def generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+    def generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
         """
-        Generate a response from the LLM.
+        Generate a response from the LLM synchronously.
 
         Args:
             model: The model name to use.
@@ -23,11 +23,26 @@ class BaseLLMClient(ABC):
         """
         pass
 
-    async def stream(
+    @abstractmethod
+    async def async_generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+        """
+        Generate a response from the LLM asynchronously.
+
+        Args:
+            model: The model name to use.
+            prompt: The input text prompt.
+            **kwargs: Provider-specific arguments.
+
+        Returns:
+            LLMResponse object.
+        """
+        pass
+
+    async def async_stream(
         self, model: str, prompt: str, **kwargs: Any
     ) -> AsyncGenerator[str, None]:
         """
-        Stream back the response from the LLM.
+        Stream back the response from the LLM asynchronously.
 
         Args:
             model: The model name to use.
@@ -40,3 +55,4 @@ class BaseLLMClient(ABC):
         raise NotImplementedError(
             f"Streaming is not implemented for {self.__class__.__name__}"
         )
+

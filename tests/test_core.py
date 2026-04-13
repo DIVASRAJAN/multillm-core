@@ -35,12 +35,13 @@ async def test_openai_generate_mock():
         mock_instance.chat.completions.create = AsyncMock(return_value=mock_response)
 
         client = OpenAIClient(api_key="test")
-        response = await client.generate(model="gpt-4", prompt="test")
+        response = await client.async_generate(model="gpt-4", prompt="test")
 
         assert isinstance(response, LLMResponse)
         assert response.text == "Hehe"
         assert response.provider == "openai"
         assert response.usage.input_tokens == 10
+
 
 
 @pytest.mark.asyncio
@@ -59,10 +60,11 @@ async def test_anthropic_generate_mock():
         mock_instance.messages.create = AsyncMock(return_value=mock_response)
 
         client = AnthropicClient(api_key="test")
-        response = await client.generate(model="claude-3", prompt="test")
+        response = await client.async_generate(model="claude-3", prompt="test")
 
         assert response.text == "Hello from Claude"
         assert response.provider == "anthropic"
+
 
 
 def test_sdk_not_installed():
@@ -89,10 +91,61 @@ async def test_gemini_generate_mock():
         mock_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
 
         client = GeminiClient(api_key="test")
-        response = await client.generate(model="gemini-pro", prompt="test")
+        response = await client.async_generate(model="gemini-pro", prompt="test")
 
         assert response.text == "Hello from Gemini"
         assert response.provider == "gemini"
         assert response.usage.input_tokens == 10
         assert response.usage.output_tokens == 5
         assert response.usage.total_tokens == 15
+
+
+
+def test_openai_generate_sync_mock():
+    with patch("openai.OpenAI") as mock_openai, patch("openai.AsyncOpenAI"):
+        from multillm.providers.openai import OpenAIClient
+
+        mock_response = MagicMock()
+        mock_choice = MagicMock()
+        mock_choice.message.content = "Sync Hehe"
+        mock_response.choices = [mock_choice]
+        mock_response.usage.prompt_tokens = 10
+        mock_response.usage.completion_tokens = 5
+        mock_response.usage.total_tokens = 15
+
+        mock_instance = mock_openai.return_value
+        mock_instance.chat.completions.create = MagicMock(return_value=mock_response)
+
+        client = OpenAIClient(api_key="test")
+        response = client.generate(model="gpt-4", prompt="test")
+
+        assert isinstance(response, LLMResponse)
+        assert response.text == "Sync Hehe"
+        assert response.usage.input_tokens == 10
+
+
+@pytest.mark.asyncio
+async def test_gemini_generate_with_image_mock():
+    with patch("google.genai.Client") as mock_client_cls:
+        from multillm.providers.gemini import GeminiClient
+
+        mock_response = MagicMock()
+        mock_response.text = "I see an image"
+        mock_response.usage_metadata.prompt_token_count = 50
+        mock_response.usage_metadata.candidates_token_count = 20
+
+        mock_client = mock_client_cls.return_value
+        mock_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
+
+        client = GeminiClient(api_key="test")
+        # Mocking the internal helper to avoid network/file access
+        with patch.object(client, "_prepare_image_part", return_value=MagicMock()):
+            response = await client.async_generate_with_image(
+                model="gemini-pro-vision",
+                prompt="what is in this image?",
+                image_input="https://example.com/image.jpg"
+            )
+
+        assert response.text == "I see an image"
+        assert response.provider == "gemini"
+        assert response.usage.input_tokens == 50

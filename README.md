@@ -19,22 +19,35 @@ pip install "multillm-core[all]"
 
 ## Example Usage
 
+### Synchronous:
+```python
+from multillm import create_client
+
+client = create_client("openai", api_key="your-key")
+response = client.generate(
+    model="gpt-4o",
+    prompt="Explain quantum entanglement in one sentence."
+)
+print(f"[{response.provider}] {response.text}")
+```
+
+### Asynchronous:
 ```python
 import asyncio
 from multillm import create_client
 
 async def main():
     client = create_client("openai", api_key="your-key")
-    response = await client.generate(
+    response = await client.async_generate(
         model="gpt-4o",
         prompt="Explain quantum entanglement in one sentence."
     )
     print(f"[{response.provider}] {response.text}")
-    print(f"Usage: {response.usage}")
 
 if __name__ == "__main__":
     asyncio.run(main())
 ```
+
 
 ## Supported Providers
 - OpenAI

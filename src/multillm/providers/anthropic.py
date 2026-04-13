@@ -19,10 +19,23 @@ class AnthropicClient(BaseLLMClient):
             import anthropic
 
             self._client = anthropic.AsyncAnthropic(api_key=api_key, **kwargs)
+            self._sync_client = anthropic.Anthropic(api_key=api_key, **kwargs)
         except ImportError:
             raise SDKNotInstalledError("anthropic", "anthropic")
 
-    async def generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+    def generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+        try:
+            response = self._sync_client.messages.create(
+                model=model,
+                max_tokens=kwargs.get("max_tokens", 4096),
+                messages=[{"role": "user", "content": prompt}],
+                **{k: v for k, v in kwargs.items() if k != "max_tokens"},
+            )
+            return self._parse_response(response, model)
+        except Exception as e:
+            return self._handle_error(e)
+
+    async def async_generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
         try:
             response = await self._client.messages.create(
                 model=model,
@@ -30,20 +43,25 @@ class AnthropicClient(BaseLLMClient):
                 messages=[{"role": "user", "content": prompt}],
                 **{k: v for k, v in kwargs.items() if k != "max_tokens"},
             )
-
-            text = response.content[0].text
-
-            usage = TokenUsage(
-                input_tokens=response.usage.input_tokens,
-                output_tokens=response.usage.output_tokens,
-                total_tokens=response.usage.input_tokens + response.usage.output_tokens,
-            )
-
-            return LLMResponse(
-                text=text, provider="anthropic", model=model, usage=usage, raw=response
-            )
+            return self._parse_response(response, model)
         except Exception as e:
             return self._handle_error(e)
+
+
+    def _parse_response(self, response: Any, model: str) -> LLMResponse:
+        text = response.content[0].text
+
+        usage = TokenUsage(
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            total_tokens=response.usage.input_tokens + response.usage.output_tokens,
+        )
+
+        return LLMResponse(
+            text=text, provider="anthropic", model=model, usage=usage, raw=response
+        )
+
+
 
     def _handle_error(self, e: Exception) -> NoReturn:
         import anthropic
