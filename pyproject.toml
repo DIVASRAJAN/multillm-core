@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "multillm-core"
-version = "0.2.0"
+dynamic = ["version"]
 description = "A unified interface for multiple LLM providers"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -26,12 +26,18 @@ openai = ["openai>=1.0.0"]
 anthropic = ["anthropic>=0.10.0"]
 gemini = ["google-genai>=0.1.0"]
 mistral = ["mistralai>=1.0.0"]
+postgres = ["psycopg[binary]>=3.1", "psycopg-pool>=3.2"]
 all = [
     "openai>=1.0.0",
     "anthropic>=0.10.0",
     "google-genai>=0.1.0",
     "mistralai>=1.0.0",
+    "psycopg[binary]>=3.1",
+    "psycopg-pool>=3.2",
 ]
+
+[tool.hatch.version]
+path = "src/multillm/version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/multillm"]

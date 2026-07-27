@@ -24,7 +24,9 @@ class BaseLLMClient(ABC):
         pass
 
     @abstractmethod
-    async def async_generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+    async def async_generate(
+        self, model: str, prompt: str, **kwargs: Any
+    ) -> LLMResponse:
         """
         Generate a response from the LLM asynchronously.
 
@@ -103,4 +105,6 @@ class BaseLLMClient(ABC):
         raise NotImplementedError(
             f"Streaming is not implemented for {self.__class__.__name__}"
         )
+        # Unreachable: marks this as an async generator so overrides type-check.
+        yield ""
 

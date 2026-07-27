@@ -1,55 +1,86 @@
-import base64
-import urllib.request
-from pathlib import Path
-from typing import Any, NoReturn, Optional
+from collections.abc import AsyncGenerator
+from typing import Any, NoReturn, Optional, cast
 
 from ..exceptions import (
     APIError,
     AuthenticationError,
     InvalidRequestError,
+    MultiLLMError,
     RateLimitError,
     SDKNotInstalledError,
 )
 from ..schemas import LLMResponse, TokenUsage
+from ._image_utils import encode_image_base64, invalid_image_type_error
 from .base import BaseLLMClient
+
+DEFAULT_MAX_TOKENS = 4096
 
 
 class AnthropicClient(BaseLLMClient):
     """Anthropic provider client."""
 
-    def __init__(self, api_key: Optional[str] = None, **kwargs: Any):
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        timeout: Optional[float] = None,
+        max_retries: Optional[int] = None,
+        **kwargs: Any,
+    ):
         try:
             import anthropic
-
-            self._client = anthropic.AsyncAnthropic(api_key=api_key, **kwargs)
-            self._sync_client = anthropic.Anthropic(api_key=api_key, **kwargs)
         except ImportError:
             raise SDKNotInstalledError("anthropic", "anthropic")
 
+        self._anthropic = anthropic
+        if timeout is not None:
+            kwargs.setdefault("timeout", timeout)
+        if max_retries is not None:
+            kwargs.setdefault("max_retries", max_retries)
+        self._client_kwargs = {"api_key": api_key, **kwargs}
+        self._async_client: Optional[Any] = None
+        self._sync_client_instance: Optional[Any] = None
+
+    @property
+    def _client(self) -> Any:
+        if self._async_client is None:
+            self._async_client = self._anthropic.AsyncAnthropic(**self._client_kwargs)
+        return self._async_client
+
+    @property
+    def _sync_client(self) -> Any:
+        if self._sync_client_instance is None:
+            self._sync_client_instance = self._anthropic.Anthropic(
+                **self._client_kwargs
+            )
+        return self._sync_client_instance
+
     def generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+        max_tokens = kwargs.pop("max_tokens", DEFAULT_MAX_TOKENS)
         try:
             response = self._sync_client.messages.create(
                 model=model,
-                max_tokens=kwargs.get("max_tokens", 4096),
+                max_tokens=max_tokens,
                 messages=[{"role": "user", "content": prompt}],
-                **{k: v for k, v in kwargs.items() if k != "max_tokens"},
+                **kwargs,
             )
             return self._parse_response(response, model)
         except Exception as e:
-            return self._handle_error(e)
+            self._handle_error(e)
 
-    async def async_generate(self, model: str, prompt: str, **kwargs: Any) -> LLMResponse:
+    async def async_generate(
+        self, model: str, prompt: str, **kwargs: Any
+    ) -> LLMResponse:
+        max_tokens = kwargs.pop("max_tokens", DEFAULT_MAX_TOKENS)
         try:
             response = await self._client.messages.create(
                 model=model,
-                max_tokens=kwargs.get("max_tokens", 4096),
+                max_tokens=max_tokens,
                 messages=[{"role": "user", "content": prompt}],
-                **{k: v for k, v in kwargs.items() if k != "max_tokens"},
+                **kwargs,
             )
             return self._parse_response(response, model)
         except Exception as e:
-            return self._handle_error(e)
-
+            self._handle_error(e)
 
     def generate_with_image(
         self,
@@ -62,17 +93,18 @@ class AnthropicClient(BaseLLMClient):
         """
         Generate a response from the LLM with image input support synchronously.
         """
+        max_tokens = kwargs.pop("max_tokens", DEFAULT_MAX_TOKENS)
         try:
             content = self._prepare_image_content(prompt, image_input, image_type)
             response = self._sync_client.messages.create(
                 model=model,
-                max_tokens=kwargs.get("max_tokens", 4096),
-                messages=[{"role": "user", "content": content}],
-                **{k: v for k, v in kwargs.items() if k != "max_tokens"},
+                max_tokens=max_tokens,
+                messages=[{"role": "user", "content": cast(Any, content)}],
+                **kwargs,
             )
             return self._parse_response(response, model)
         except Exception as e:
-            return self._handle_error(e)
+            self._handle_error(e)
 
     async def async_generate_with_image(
         self,
@@ -85,78 +117,64 @@ class AnthropicClient(BaseLLMClient):
         """
         Generate a response from the LLM with image input support asynchronously.
         """
+        max_tokens = kwargs.pop("max_tokens", DEFAULT_MAX_TOKENS)
         try:
             content = self._prepare_image_content(prompt, image_input, image_type)
             response = await self._client.messages.create(
                 model=model,
-                max_tokens=kwargs.get("max_tokens", 4096),
-                messages=[{"role": "user", "content": content}],
-                **{k: v for k, v in kwargs.items() if k != "max_tokens"},
+                max_tokens=max_tokens,
+                messages=[{"role": "user", "content": cast(Any, content)}],
+                **kwargs,
             )
             return self._parse_response(response, model)
         except Exception as e:
-            return self._handle_error(e)
+            self._handle_error(e)
+
+    async def async_stream(
+        self, model: str, prompt: str, **kwargs: Any
+    ) -> AsyncGenerator[str, None]:
+        """Stream response text chunks asynchronously."""
+        max_tokens = kwargs.pop("max_tokens", DEFAULT_MAX_TOKENS)
+        try:
+            async with self._client.messages.stream(
+                model=model,
+                max_tokens=max_tokens,
+                messages=[{"role": "user", "content": prompt}],
+                **kwargs,
+            ) as stream:
+                async for text in stream.text_stream:
+                    yield text
+        except Exception as e:
+            self._handle_error(e)
 
     def _prepare_image_content(
         self, prompt: str, image_input: str, image_type: str
     ) -> list[dict[str, Any]]:
         if image_type == "url":
-            try:
-                with urllib.request.urlopen(image_input) as response:
-                    image_data = response.read()
-                    mime_type = response.info().get_content_type()
-            except Exception as e:
-                raise APIError(f"Failed to download image from URL: {str(e)}")
-            image_b64 = base64.b64encode(image_data).decode("utf-8")
+            # The Messages API fetches URL sources server-side; no local download.
+            source: dict[str, Any] = {"type": "url", "url": image_input}
         elif image_type == "path":
-            path = Path(image_input)
-            if not path.exists():
-                raise InvalidRequestError(f"Image file not found: {image_input}")
-
-            supported_formats = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
-            if path.suffix.lower() not in supported_formats:
-                raise InvalidRequestError(
-                    f"Unsupported image format '{path.suffix}'. "
-                    f"Supported: {', '.join(supported_formats)}"
-                )
-
-            with open(path, "rb") as image_file:
-                image_b64 = base64.b64encode(image_file.read()).decode("utf-8")
-
-            media_types = {
-                ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg",
-                ".png": "image/png",
-                ".gif": "image/gif",
-                ".webp": "image/webp",
+            image_b64, mime_type = encode_image_base64(image_input)
+            source = {
+                "type": "base64",
+                "media_type": mime_type,
+                "data": image_b64,
             }
-            mime_type = media_types.get(path.suffix.lower(), "image/jpeg")
         else:
-            raise InvalidRequestError(
-                f"Invalid image_type '{image_type}'. Must be 'url' or 'path'."
-            )
-
-        allowed_mime_types = {"image/jpeg", "image/png", "image/gif", "image/webp"}
-        if mime_type not in allowed_mime_types:
-            mime_type = "image/jpeg"
+            raise invalid_image_type_error(image_type)
 
         return [
-            {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": mime_type,
-                    "data": image_b64,
-                },
-            },
-            {
-                "type": "text",
-                "text": prompt,
-            },
+            {"type": "image", "source": source},
+            {"type": "text", "text": prompt},
         ]
 
     def _parse_response(self, response: Any, model: str) -> LLMResponse:
-        text = response.content[0].text
+        # content may contain non-text blocks (e.g. thinking, tool_use) or be empty
+        text = "".join(
+            block.text
+            for block in response.content
+            if getattr(block, "type", None) == "text"
+        )
 
         usage = TokenUsage(
             input_tokens=response.usage.input_tokens,
@@ -168,11 +186,11 @@ class AnthropicClient(BaseLLMClient):
             text=text, provider="anthropic", model=model, usage=usage, raw=response
         )
 
-
-
     def _handle_error(self, e: Exception) -> NoReturn:
         import anthropic
 
+        if isinstance(e, MultiLLMError):
+            raise e
         if isinstance(e, anthropic.AuthenticationError):
             raise AuthenticationError(str(e))
         if isinstance(e, anthropic.RateLimitError):

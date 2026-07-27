@@ -21,8 +21,10 @@ def create_client(provider: str, **kwargs: Any) -> BaseLLMClient:
     Factory function to create an LLM client.
 
     Args:
-        provider: Name of the provider ('openai', 'anthropic', 'gemini').
-        **kwargs: Arguments passed to the provider client constructor (e.g., api_key).
+        provider: Name of the provider ('openai', 'anthropic', 'gemini', 'mistral').
+        **kwargs: Arguments passed to the provider client constructor. All
+            providers accept api_key, timeout (seconds), and max_retries;
+            remaining kwargs are forwarded to the underlying SDK client.
 
     Returns:
         An instance of BaseLLMClient.

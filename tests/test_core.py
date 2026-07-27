@@ -51,6 +51,7 @@ async def test_anthropic_generate_mock():
 
         mock_response = MagicMock()
         mock_content = MagicMock()
+        mock_content.type = "text"
         mock_content.text = "Hello from Claude"
         mock_response.content = [mock_content]
         mock_response.usage.input_tokens = 20
@@ -73,6 +74,7 @@ async def test_anthropic_generate_with_image_mock():
 
         mock_response = MagicMock()
         mock_content = MagicMock()
+        mock_content.type = "text"
         mock_content.text = "I see an image in Claude"
         mock_response.content = [mock_content]
         mock_response.usage.input_tokens = 60
@@ -96,10 +98,28 @@ async def test_anthropic_generate_with_image_mock():
 
 
 
+def test_gemini_normalize_kwargs():
+    with patch("google.genai.Client"):
+        from multillm.providers.gemini import GeminiClient
+
+        client = GeminiClient(api_key="test")
+
+        # common generation params move into config= with SDK names
+        normalized = client._normalize_kwargs({"temperature": 0.7, "max_tokens": 100})
+        assert normalized == {
+            "config": {"temperature": 0.7, "max_output_tokens": 100}
+        }
+
+        # an explicit config= disables the translation
+        explicit = {"config": {"temperature": 0.1}, "temperature": 0.9}
+        assert client._normalize_kwargs(dict(explicit)) == explicit
+
+
 def test_sdk_not_installed():
     from multillm.providers.openai import OpenAIClient
 
-    with patch("openai.AsyncOpenAI", side_effect=ImportError):
+    # Setting a sys.modules entry to None makes `import openai` raise ImportError
+    with patch.dict("sys.modules", {"openai": None}):
         with pytest.raises(SDKNotInstalledError):
             OpenAIClient(api_key="test")
 
@@ -168,7 +188,9 @@ async def test_gemini_generate_with_image_mock():
 
         client = GeminiClient(api_key="test")
         # Mocking the internal helper to avoid network/file access
-        with patch.object(client, "_prepare_image_part", return_value=MagicMock()):
+        with patch.object(
+            client, "_async_prepare_image_part", new=AsyncMock(return_value=MagicMock())
+        ):
             response = await client.async_generate_with_image(
                 model="gemini-pro-vision",
                 prompt="what is in this image?",
@@ -185,7 +207,12 @@ async def test_mistral_generate_mock():
     # Mock the missing mistralai module and its submodules
     mock_mistral_mod = MagicMock()
     mock_models_mod = MagicMock()
-    with patch.dict("sys.modules", {"mistralai": mock_mistral_mod, "mistralai.client": mock_mistral_mod, "mistralai.models": mock_models_mod}):
+    mocked_modules = {
+        "mistralai": mock_mistral_mod,
+        "mistralai.client": mock_mistral_mod,
+        "mistralai.models": mock_models_mod,
+    }
+    with patch.dict("sys.modules", mocked_modules):
         from multillm.providers.mistral import MistralClient
 
         mock_response = MagicMock()
@@ -214,7 +241,12 @@ async def test_mistral_generate_with_image_mock():
     # Mock the missing mistralai module and its submodules
     mock_mistral_mod = MagicMock()
     mock_models_mod = MagicMock()
-    with patch.dict("sys.modules", {"mistralai": mock_mistral_mod, "mistralai.client": mock_mistral_mod, "mistralai.models": mock_models_mod}):
+    mocked_modules = {
+        "mistralai": mock_mistral_mod,
+        "mistralai.client": mock_mistral_mod,
+        "mistralai.models": mock_models_mod,
+    }
+    with patch.dict("sys.modules", mocked_modules):
         from multillm.providers.mistral import MistralClient
 
         mock_response = MagicMock()
